@@ -1,0 +1,280 @@
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Peta Administrasi Kecamatan Cileunyi</title>
+
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            background: #f1f5f9;
+        }
+
+        header {
+            background: #1e3a5f;
+            color: white;
+            padding: 22px;
+            text-align: center;
+        }
+
+        header h2 {
+            margin-bottom: 8px;
+        }
+
+        header p {
+            font-size: 14px;
+        }
+
+        .container {
+            padding: 20px;
+        }
+
+        .info {
+            background: white;
+            padding: 18px;
+            border-radius: 10px;
+            margin-bottom: 15px;
+            box-shadow: 0 2px 8px #00000015;
+        }
+
+        .info h3 {
+            color: #1e3a5f;
+            margin-bottom: 10px;
+        }
+
+        .info p {
+            margin: 6px 0;
+            color: #444;
+        }
+
+        #map {
+            width: 100%;
+            height: 550px;
+            border-radius: 12px;
+            border: 2px solid #d1d5db;
+            box-shadow: 0 3px 12px #00000020;
+        }
+
+        .legend {
+            background: white;
+            padding: 12px;
+            border-radius: 8px;
+            line-height: 24px;
+            box-shadow: 0 2px 8px #00000030;
+        }
+
+        .color-box {
+            display: inline-block;
+            width: 16px;
+            height: 16px;
+            background: #3388ff;
+            margin-right: 7px;
+            vertical-align: middle;
+        }
+
+        footer {
+            text-align: center;
+            padding: 18px;
+            color: #666;
+            font-size: 13px;
+        }
+    </style>
+</head>
+
+<body>
+
+<header>
+    <h2>PETA ADMINISTRASI KECAMATAN CILEUNYI</h2>
+    <p>Kabupaten Bandung, Provinsi Jawa Barat</p>
+</header>
+
+<div class="container">
+
+    <div class="info">
+        <h3>Informasi Wilayah</h3>
+        <p><b>Kecamatan:</b> Cileunyi</p>
+        <p><b>Kabupaten:</b> Bandung</p>
+        <p><b>Provinsi:</b> Jawa Barat</p>
+        <p><b>Jenis Peta:</b> Batas Administrasi Kecamatan</p>
+        <p id="status">Memuat data batas wilayah...</p>
+    </div>
+
+    <div id="map"></div>
+
+</div>
+
+<footer>
+    Peta Administrasi Kecamatan Cileunyi
+    <br>
+    Sumber peta dasar: OpenStreetMap
+</footer>
+
+<!-- Leaflet JavaScript -->
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+
+    // Membuat peta
+    const map = L.map('map').setView(
+        [-6.94, 107.75], 12
+    );
+
+    // Peta dasar OpenStreetMap
+    L.tileLayer(
+        'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+        {
+            attribution: '&copy; OpenStreetMap contributors'
+        }
+    ).addTo(map);
+
+    // Fungsi tampilan batas wilayah
+    const batasStyle = {
+        color: '#164e91',
+        weight: 3,
+        opacity: 1,
+        fillColor: '#3388ff',
+        fillOpacity: 0.30
+    };
+
+    // Mengambil data administrasi Kecamatan Cileunyi
+    async function tampilkanBatas() {
+
+        const status = document.getElementById('status');
+
+        try {
+
+            const response = await fetch(
+                'https://wilayah-id-api.dhanypedia.com/api/v1/regions/search?q=Cileunyi&level=districts'
+            );
+
+            if (!response.ok) {
+                throw new Error('Gagal mengambil data wilayah');
+            }
+
+            const hasil = await response.json();
+
+            const daftar = hasil.data || [];
+
+            const wilayah = daftar.find(item =>
+                (item.name || item.nama || '')
+                .toLowerCase().includes('cileunyi')
+            );
+
+            if (!wilayah) {
+                throw new Error('Wilayah Cileunyi tidak ditemukan');
+            }
+
+            // Mengambil kode administrasi
+            const kode = wilayah.code ||
+                         wilayah.kode ||
+                         wilayah.region_code;
+
+            if (!kode) {
+                throw new Error('Kode wilayah tidak ditemukan');
+            }
+
+            // Mengambil geometri batas kecamatan
+            const geoResponse = await fetch(
+                'https://wilayah-id-api.dhanypedia.com/api/v1/boundaries/districts/' +
+                encodeURIComponent(kode) +
+                '?geometry=true'
+            );
+
+            if (!geoResponse.ok) {
+                throw new Error('Gagal mengambil geometri batas');
+            }
+
+            const geoData = await geoResponse.json();
+
+            const geojson = geoData.data;
+
+            if (!geojson) {
+                throw new Error('Data GeoJSON tidak tersedia');
+            }
+
+            // Menampilkan batas wilayah
+            const batas = L.geoJSON(geojson, {
+
+                style: batasStyle,
+
+                onEachFeature: function(feature, layer) {
+
+                    const nama =
+                        feature.properties?.name ||
+                        feature.properties?.NAMOBJ ||
+                        feature.properties?.namobj ||
+                        'Kecamatan Cileunyi';
+
+                    layer.bindPopup(
+                        '<b>' + nama + '</b><br>' +
+                        'Kecamatan Cileunyi<br>' +
+                        'Kabupaten Bandung'
+                    );
+
+                    layer.on('mouseover', function() {
+                        layer.setStyle({
+                            weight: 5,
+                            fillOpacity: 0.55
+                        });
+                    });
+
+                    layer.on('mouseout', function() {
+                        batas.resetStyle(layer);
+                    });
+
+                }
+
+            }).addTo(map);
+
+            // Zoom otomatis ke batas wilayah
+            map.fitBounds(batas.getBounds());
+
+            status.innerHTML =
+                '<b style="color:green">Batas wilayah berhasil dimuat.</b>';
+
+        } catch (error) {
+
+            console.error(error);
+
+            status.innerHTML =
+                '<b style="color:red">Gagal memuat batas wilayah. Periksa koneksi internet atau format data API.</b>';
+
+        }
+    }
+
+    // Legenda peta
+    const legend = L.control({ position: 'bottomright' });
+
+    legend.onAdd = function() {
+
+        const div = L.DomUtil.create('div', 'legend');
+
+        div.innerHTML =
+            '<b>Keterangan</b><br>' +
+            '<span class="color-box"></span>' +
+            'Batas Kecamatan Cileunyi';
+
+        return div;
+    };
+
+    legend.addTo(map);
+
+    // Jalankan fungsi
+    tampilkanBatas();
+
+</script>
+
+</body>
+</html>
